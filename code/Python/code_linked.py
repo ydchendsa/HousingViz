@@ -1,98 +1,76 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on Sat May  7 10:53:18 2022
-
-@author: yudichen
-"""
-
 import pandas as pd
 import altair as alt
 
-select_city = pd.read_csv("NewData/select_city.csv")
-
-select_city = select_city[
-    select_city["city"].isin(["Austin", "Dallas", "New York", "Miami", "Orlando"])
-]
-
+# Load and filter data
+select_city = pd.read_csv("/Users/ychen/Desktop/Project_Final_Version/data/NewData/select_city.csv")
+select_city = select_city[select_city["city"].isin(["Austin", "Dallas", "New York", "Miami", "Orlando"])]
 select_city["date1"] = select_city["date"]
 
-domain_pd = pd.to_datetime(["2012-01-31", "2021-12-31"]).astype(int) / 10 ** 6
-
-selector = alt.selection_single(empty="all", fields=["city"])
-
-
-scale = alt.Scale(
+# Define color scale
+city_scale = alt.Scale(
     domain=["Austin", "Dallas", "New York", "Miami", "Orlando"],
-    range=["#442288", "#F0B801", "#6CA2EA", "#EB7D5B", "#B5D33D"],
+    range=["#442288", "#F0B801", "#6CA2EA", "#EB7D5B", "#B5D33D"]
 )
 
-color = alt.Color("city:N", scale=scale)
+# Base chart
+base = alt.Chart(select_city).properties(width=300, height=250)
 
-base = alt.Chart(select_city).properties(width=300, height=250).add_selection(selector)
+# --- One global MULTI selection ---
+selector = alt.selection_point(fields=["city"], empty="all", name="city_select", toggle="true")
 
-
-boxes = (
-    base.mark_boxplot()
-    .encode(
-        x=alt.X("twobed_price:Q", title="2-Bedroom Apartment Average Price (USD:$)"),
-        y=alt.Y(
-            "city:O",
-            sort=["Austin", "Dallas", "New York", "Miami", "Orlando"],
-            title="City",
-        ),
-        color=alt.condition(selector, color, alt.value("lightgray")),
-    )
-    .properties(title="2-Bedroom Apartment Average Price Boxplot")
-)
-
-lines = (
+# Apartment growth line
+lines_apartment = (
     base.mark_line()
     .encode(
-        alt.X("date:T", title="Date"),
-        alt.Y("tbrate:Q", title="2-Bedroom Apartment Price Monthly Growth Rate (%)"),
-        color=alt.condition(selector, color, alt.value("lightgray")),
-        tooltip=[
-            "city",
-            alt.Tooltip("date1:T", title="date"),
-            alt.Tooltip("price:N", title="USD($)"),
-            alt.Tooltip("tbrate:N", title="growth rate (%)"),
-        ],
+        x=alt.X("date:T", title="Date"),
+        y=alt.Y("tbrate:Q", title="2-Bedroom Apartment Growth Rate (%)"),
+        color=alt.condition(selector, alt.Color("city:N", scale=city_scale), alt.value("lightgray")),
+        tooltip=["city", alt.Tooltip("date1:T", title="Date"), "price:N", "tbrate:N"],
     )
-    .properties(width=500, title="2-Bedroom Apartment Growth Rate over 10 Years")
+    .add_params(selector)
+    .properties(width=500, title="2-Bedroom Apartment Growth Rate")
 )
 
-boxes_condo = (
+# Apartment boxplot
+boxes_apartment = (
     base.mark_boxplot()
     .encode(
-        x=alt.X("condo_price:Q", title="Condo Average Price (USD:$)"),
-        y=alt.Y(
-            "city:O",
-            sort=["Austin", "Dallas", "New York", "Miami", "Orlando"],
-            title="City",
-        ),
-        color=alt.condition(selector, color, alt.value("lightgray")),
+        x=alt.X("twobed_price:Q", title="2-Bedroom Apartment Avg Price (USD:$)"),
+        y=alt.Y("city:O", sort=["Austin", "Dallas", "New York", "Miami", "Orlando"]),
+        color=alt.condition(selector, alt.Color("city:N", scale=city_scale), alt.value("lightgray")),
     )
-    .properties(title="Condo Average Price Boxplot")
+    .properties(title="2-Bedroom Apartment Price Boxplot")
 )
 
+# Condo growth line
 lines_condo = (
     base.mark_line()
     .encode(
-        alt.X("date:T", title="Date"),
-        alt.Y("conrate:Q", title="Condo Price Monthly Growth Rate (%)"),
-        color=alt.condition(selector, color, alt.value("lightgray")),
-        tooltip=[
-            "city",
-            alt.Tooltip("date1:T", title="date"),
-            alt.Tooltip("price:N", title="USD($)"),
-            alt.Tooltip("tbrate:N", title="growth rate (%)"),
-        ],
+        x=alt.X("date:T", title="Date"),
+        y=alt.Y("conrate:Q", title="Condo Growth Rate (%)"),
+        color=alt.condition(selector, alt.Color("city:N", scale=city_scale), alt.value("lightgray")),
+        tooltip=["city", alt.Tooltip("date1:T", title="Date"), "price:N", "conrate:N"],
     )
-    .properties(width=500, title="Condo Growth Rate over 10 Years")
+    .properties(width=500, title="Condo Growth Rate")
 )
 
-fig = (lines | boxes) & (lines_condo | boxes_condo)
+# Condo boxplot
+boxes_condo = (
+    base.mark_boxplot()
+    .encode(
+        x=alt.X("condo_price:Q", title="Condo Avg Price (USD:$)"),
+        y=alt.Y("city:O", sort=["Austin", "Dallas", "New York", "Miami", "Orlando"]),
+        color=alt.condition(selector, alt.Color("city:N", scale=city_scale), alt.value("lightgray")),
+    )
+    .properties(title="Condo Price Boxplot")
+)
+
+# Combine into 2x2 grid
+fig = alt.vconcat(
+    alt.hconcat(lines_apartment, boxes_apartment),
+    alt.hconcat(lines_condo, boxes_condo)
+).configure_axis(grid=False).configure_title(fontSize=14, anchor="middle")
+
 fig = (
     fig.properties(
         title={
@@ -102,8 +80,11 @@ fig = (
     )
     .configure_axis(grid=False)
     .configure_title(fontSize=14, anchor="middle")
-)  # .configure_legend(orient="top",direction="horizontal")
+)
 
-
+# Save
 fig.save("viz_linked.html")
-# (lines | boxes).save("ALTAIR.html")
+
+
+
+
